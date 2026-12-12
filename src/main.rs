@@ -15,6 +15,7 @@ use wry::{NewWindowResponse, PageLoadEvent, WebContext, WebViewBuilder};
 
 const YOUTUBE_URL: &str = "https://www.youtube.com/";
 const ICON_RGBA: &[u8] = include_bytes!("../assets/icon_64.rgba");
+const INJECT_JS: &str = include_str!("inject.js");
 
 fn load_icon() -> Option<Icon> {
     Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok()
@@ -37,7 +38,7 @@ fn log_line(msg: &str) {
 }
 
 fn main() {
-    log_line("=== Youtube v1.0.2 started ===");
+    log_line("=== Youtube v1.1.0 started ===");
 
     let event_loop = EventLoop::new();
 
@@ -59,6 +60,7 @@ fn main() {
 
     let webview = match WebViewBuilder::new_with_web_context(&mut web_context)
         .with_url(YOUTUBE_URL)
+        .with_initialization_script(INJECT_JS)
         .with_autoplay(true)
         .with_devtools(true)
         .with_new_window_req_handler(|url, _features| {
