@@ -6,7 +6,7 @@
   if (window.__YT_DESKTOP_ENHANCED__) return;
   window.__YT_DESKTOP_ENHANCED__ = true;
 
-  const APP_VERSION = "1.2.2";
+  const APP_VERSION = "1.3.0";
   const LOG_PREFIX = "[YT-Desktop]";
   function dbg(...args) {
     try {
@@ -1000,6 +1000,26 @@
 
   window.__YT_DESKTOP_OPEN_SETTINGS__ = openSettingsModal;
 
+  window.__YT_DESKTOP_TOAST__ = showToast;
+
+  function requestDownload(mode) {
+    const vid = getVideoId();
+    if (!vid) {
+      showToast("İndirmek için önce bir video açın.", "#ff4444");
+      return;
+    }
+    const url = `https://www.youtube.com/watch?v=${vid}`;
+    try {
+      if (window.ipc && typeof window.ipc.postMessage === "function") {
+        window.ipc.postMessage(`download|${mode}|${url}`);
+      } else {
+        showToast("İndirme servisi hazır değil.", "#ff4444");
+      }
+    } catch (_) {
+      showToast("İndirme başlatılamadı.", "#ff4444");
+    }
+  }
+
   function ensureContextMenu() {
     let menu = document.getElementById("yt-desktop-ctx-menu");
     if (menu) return menu;
@@ -1015,6 +1035,9 @@
 
     menu = el("div", { id: "yt-desktop-ctx-menu" }, [
       makeItem("⚙", "Ayarlar", openSettingsModal),
+      el("div", { class: "ctx-sep" }),
+      makeItem("⬇", "Video İndir (MP4)", () => requestDownload("video")),
+      makeItem("♫", "Ses İndir (MP3)", () => requestDownload("audio")),
       el("div", { class: "ctx-sep" }),
       makeItem("←", "Geri", () => history.back()),
       makeItem("→", "İleri", () => history.forward()),
