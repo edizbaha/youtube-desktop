@@ -1,5 +1,5 @@
 #define MyAppName "Youtube"
-#define MyAppVersion "1.2.0"
+#define MyAppVersion "1.2.1"
 #define MyAppExeName "Youtube.exe"
 
 [Setup]

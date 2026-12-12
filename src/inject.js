@@ -6,6 +6,71 @@
   if (window.__YT_DESKTOP_ENHANCED__) return;
   window.__YT_DESKTOP_ENHANCED__ = true;
 
+  const APP_VERSION = "1.2.1";
+  const LOG_PREFIX = "[YT-Desktop]";
+  function dbg(...args) {
+    try {
+      console.log(LOG_PREFIX, ...args);
+    } catch (_) {}
+  }
+
+  // Safe DOM helper (NO innerHTML anywhere — YouTube enforces Trusted Types!)
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (k === "class") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k === "style" && typeof v === "string") node.style.cssText = v;
+        else node.setAttribute(k, v);
+      }
+    }
+    if (children) {
+      for (const c of children) {
+        if (c) node.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+      }
+    }
+    return node;
+  }
+
+  function svgEl(tag, attrs, children) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        node.setAttribute(k, String(v));
+      }
+    }
+    if (children) {
+      for (const c of children) {
+        if (c) node.appendChild(c);
+      }
+    }
+    return node;
+  }
+
+  function createPlayIconSvg(width, height) {
+    return svgEl(
+      "svg",
+      {
+        viewBox: "0 0 28 20",
+        width: width,
+        height: height,
+        "aria-hidden": "true",
+        style: "display:block;flex-shrink:0;",
+      },
+      [
+        svgEl("path", {
+          fill: "#FF0000",
+          d: "M27.4 3.1a3.5 3.5 0 0 0-2.5-2.5C22.7 0 14 0 14 0S5.3 0 3.1.6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9a3.5 3.5 0 0 0 2.5 2.5C5.3 20 14 20 14 20s8.7 0 10.9-.6a3.5 3.5 0 0 0 2.5-2.5C28 14.7 28 10 28 10s0-4.7-.6-6.9z",
+        }),
+        svgEl("path", {
+          fill: "#FFFFFF",
+          d: "M11.2 14.3L18.4 10l-7.2-4.3v8.6z",
+        }),
+      ]
+    );
+  }
+
   // =========================================================================
   // 0. Settings (persisted in localStorage)
   // =========================================================================
@@ -21,8 +86,7 @@
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw);
-        return Object.assign({}, DEFAULT_SETTINGS, parsed);
+        return Object.assign({}, DEFAULT_SETTINGS, JSON.parse(raw));
       }
     } catch (_) {}
     return Object.assign({}, DEFAULT_SETTINGS);
@@ -37,16 +101,15 @@
   const settings = loadSettings();
 
   // =========================================================================
-  // 1. Base UI & AdBlock CSS
+  // 1. CSS (Base UI + AdBlock)
   // =========================================================================
   const BASE_UI_CSS = `
-    /* SponsorBlock toast & progress markers */
     #ytd-sb-toast {
       position: fixed;
       right: 24px;
       bottom: 84px;
-      z-index: 999999;
-      background: rgba(18, 18, 18, 0.92);
+      z-index: 2147483645;
+      background: rgba(18, 18, 18, 0.94);
       color: #fff;
       font-family: "Roboto", "Segoe UI", Arial, sans-serif;
       font-size: 13px;
@@ -54,7 +117,7 @@
       padding: 10px 14px;
       border-radius: 8px;
       border-left: 4px solid #00d400;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
       opacity: 0;
       transform: translateY(8px);
       transition: opacity 0.2s ease, transform 0.2s ease;
@@ -69,19 +132,19 @@
       top: 0;
       height: 100%;
       z-index: 34;
-      opacity: 0.78;
+      opacity: 0.8;
       pointer-events: none;
     }
 
-    /* Premium logo replacement */
+    /* Premium logo */
     html.yt-desktop-premium-logo ytd-topbar-logo-renderer #country-code,
     html.yt-desktop-premium-logo ytd-masthead #country-code {
       display: none !important;
     }
     html.yt-desktop-premium-logo ytd-topbar-logo-renderer a#logo ytd-logo > *:not(.ytd-premium-custom-logo),
     html.yt-desktop-premium-logo ytd-topbar-logo-renderer a#logo yt-icon#logo-icon,
-    html.yt-desktop-premium-logo ytd-topbar-logo-renderer a#logo svg#yt-logo-svg,
-    html.yt-desktop-premium-logo ytd-topbar-logo-renderer a#logo #logo-icon {
+    html.yt-desktop-premium-logo ytd-topbar-logo-renderer a#logo #logo-icon,
+    html.yt-desktop-premium-logo ytd-topbar-logo-renderer a#logo svg#yt-logo-svg {
       display: none !important;
     }
     .ytd-premium-custom-logo {
@@ -107,7 +170,7 @@
       color: #f1f1f1 !important;
     }
 
-    /* Return YouTube Dislike count */
+    /* Return YouTube Dislike */
     #ytd-ryd-count {
       display: inline-block;
       margin-left: 6px;
@@ -119,17 +182,17 @@
       color: inherit;
     }
 
-    /* Custom Right-Click Context Menu */
+    /* Right-click menu */
     #yt-desktop-ctx-menu {
       position: fixed;
       z-index: 2147483646;
       min-width: 190px;
       background: #212121;
       color: #f1f1f1;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 10px;
       padding: 6px;
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
       font-family: "Roboto", "Segoe UI", Arial, sans-serif;
       font-size: 13px;
       display: none;
@@ -146,10 +209,9 @@
       border-radius: 6px;
       cursor: pointer;
       color: #f1f1f1;
-      transition: background 0.12s ease;
     }
     #yt-desktop-ctx-menu .ctx-item:hover {
-      background: rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.14);
     }
     #yt-desktop-ctx-menu .ctx-sep {
       height: 1px;
@@ -157,12 +219,12 @@
       margin: 5px 6px;
     }
 
-    /* Settings Modal */
+    /* Settings modal */
     #yt-desktop-settings-backdrop {
       position: fixed;
       inset: 0;
       z-index: 2147483647;
-      background: rgba(0, 0, 0, 0.62);
+      background: rgba(0, 0, 0, 0.65);
       display: none;
       align-items: center;
       justify-content: center;
@@ -173,13 +235,13 @@
       display: flex;
     }
     #yt-desktop-settings-modal {
-      width: 400px;
+      width: 420px;
       max-width: calc(100vw - 32px);
       background: #1a1a1a;
       color: #f1f1f1;
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 14px;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
       overflow: hidden;
     }
     #yt-desktop-settings-modal .ytds-header {
@@ -211,7 +273,7 @@
       color: #fff;
     }
     #yt-desktop-settings-modal .ytds-body {
-      padding: 10px 20px 16px;
+      padding: 8px 20px 14px;
     }
     #yt-desktop-settings-modal .ytds-row {
       display: flex;
@@ -219,7 +281,7 @@
       justify-content: space-between;
       gap: 16px;
       padding: 13px 0;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
     #yt-desktop-settings-modal .ytds-row:last-child {
       border-bottom: none;
@@ -240,6 +302,7 @@
       width: 42px;
       height: 24px;
       flex-shrink: 0;
+      cursor: pointer;
     }
     #yt-desktop-settings-modal .ytds-switch input {
       opacity: 0;
@@ -248,7 +311,6 @@
     }
     #yt-desktop-settings-modal .ytds-slider {
       position: absolute;
-      cursor: pointer;
       inset: 0;
       background-color: #444;
       border-radius: 24px;
@@ -300,6 +362,7 @@
     #masthead-ad,
     #player-ads,
     #offer-module,
+    #shorts-ad,
     ytd-ad-slot-renderer,
     ytd-banner-promo-renderer,
     ytd-statement-banner-renderer,
@@ -308,26 +371,30 @@
     ytd-promoted-sparkles-web-renderer,
     ytd-promoted-sparkles-text-search-renderer,
     ytd-promoted-video-renderer,
+    ytd-compact-promoted-video-renderer,
     ytd-companion-slot-renderer,
     ytd-action-companion-ad-renderer,
     ytd-player-legacy-desktop-watch-ads-renderer,
     ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-ads"],
     ytd-rich-item-renderer:has(ytd-ad-slot-renderer),
+    ytd-rich-item-renderer:has(ytd-in-feed-ad-layout-renderer),
     ytd-rich-section-renderer:has(ytd-statement-banner-renderer),
     ytd-rich-section-renderer:has(ytd-banner-promo-renderer),
     ytd-video-masthead-ad-v3-renderer,
     ytd-primetime-promo-renderer,
     ytd-mealbar-promo-renderer,
     yt-mealbar-promo-renderer,
+    ytd-merch-shelf-renderer,
+    ytd-brand-video-shelf-renderer,
     ytd-popup-container tp-yt-paper-dialog:has(ytd-enforcement-message-view-model),
     .ytp-ad-overlay-container,
     .ytp-ad-text-overlay,
     .ytp-ad-image-overlay,
     .ytp-ad-action-interstitial,
+    .ytp-ad-player-overlay-instream-info,
     .ytp-featured-product,
-    .ytd-merch-shelf-renderer,
-    ytd-merch-shelf-renderer,
-    div#root.style-scope.ytd-display-ad-renderer {
+    div#root.style-scope.ytd-display-ad-renderer,
+    ytd-reel-video-renderer:has(ytd-ad-slot-renderer) {
       display: none !important;
       visibility: hidden !important;
       height: 0 !important;
@@ -364,19 +431,38 @@
   }
 
   // =========================================================================
-  // 2. AdBlock Player JSON stripping & Skipper
+  // 2. AdBlock: strip player JSON (fetch + XHR + ytInitialPlayerResponse)
   // =========================================================================
-  function stripAdsFromJson(obj) {
+  function stripAdsFromObject(obj) {
     if (!obj || typeof obj !== "object") return obj;
     try {
       if ("adPlacements" in obj) obj.adPlacements = [];
       if ("playerAds" in obj) obj.playerAds = [];
       if ("adSlots" in obj) obj.adSlots = [];
       if ("adBreakHeartbeatParams" in obj) delete obj.adBreakHeartbeatParams;
+      if (obj.playerResponse && typeof obj.playerResponse === "object") {
+        stripAdsFromObject(obj.playerResponse);
+      }
     } catch (_) {}
     return obj;
   }
 
+  // Hook ytInitialPlayerResponse assignment
+  try {
+    let _ytIPR = window.ytInitialPlayerResponse;
+    if (_ytIPR) stripAdsFromObject(_ytIPR);
+    Object.defineProperty(window, "ytInitialPlayerResponse", {
+      configurable: true,
+      get() {
+        return _ytIPR;
+      },
+      set(val) {
+        _ytIPR = settings.adblock ? stripAdsFromObject(val) : val;
+      },
+    });
+  } catch (_) {}
+
+  // Hook fetch
   try {
     const origFetch = window.fetch;
     if (typeof origFetch === "function") {
@@ -385,10 +471,10 @@
         if (!settings.adblock) return res;
         try {
           const url = typeof args[0] === "string" ? args[0] : (args[0] && args[0].url) || "";
-          if (url.includes("/youtubei/v1/player")) {
+          if (url.includes("/youtubei/v1/player") || url.includes("/youtubei/v1/next")) {
             const clone = res.clone();
             const data = await clone.json();
-            stripAdsFromJson(data);
+            stripAdsFromObject(data);
             return new Response(JSON.stringify(data), {
               status: res.status,
               statusText: res.statusText,
@@ -401,12 +487,37 @@
     }
   } catch (_) {}
 
+  // Hook XMLHttpRequest for player responses
   try {
-    if (settings.adblock && window.ytInitialPlayerResponse) {
-      stripAdsFromJson(window.ytInitialPlayerResponse);
-    }
+    const origOpen = XMLHttpRequest.prototype.open;
+    const origSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function (method, url) {
+      this.__ytd_url = typeof url === "string" ? url : "";
+      return origOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function () {
+      if (
+        settings.adblock &&
+        this.__ytd_url &&
+        this.__ytd_url.includes("/youtubei/v1/player")
+      ) {
+        this.addEventListener("readystatechange", function () {
+          if (this.readyState === 4 && this.responseText) {
+            try {
+              const data = JSON.parse(this.responseText);
+              stripAdsFromObject(data);
+              const cleaned = JSON.stringify(data);
+              Object.defineProperty(this, "responseText", { value: cleaned });
+              Object.defineProperty(this, "response", { value: cleaned });
+            } catch (_) {}
+          }
+        });
+      }
+      return origSend.apply(this, arguments);
+    };
   } catch (_) {}
 
+  // Video ad skipper
   let savedMuted = null;
   let savedRate = null;
   let wasAdPlaying = false;
@@ -415,9 +526,20 @@
     ".ytp-skip-ad-button",
     ".ytp-ad-skip-button",
     ".ytp-ad-skip-button-modern",
+    ".ytp-ad-skip-button-text",
     ".videoAdUiSkipButton",
     "button.ytp-ad-overlay-close-button",
+    ".ytp-ad-skip-button-slot button",
   ];
+
+  function forceClick(btn) {
+    try {
+      btn.click();
+      btn.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, cancelable: true }));
+      btn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    } catch (_) {}
+  }
 
   function handleAds() {
     if (!settings.adblock) {
@@ -434,59 +556,58 @@
       return;
     }
 
-    try {
-      for (const sel of SKIP_SELECTORS) {
-        const btn = document.querySelector(sel);
-        if (btn && btn.offsetParent !== null) {
-          btn.click();
-        }
+    for (const sel of SKIP_SELECTORS) {
+      const btn = document.querySelector(sel);
+      if (btn && btn.offsetParent !== null) {
+        forceClick(btn);
       }
+    }
 
-      const enforcement = document.querySelector("ytd-enforcement-message-view-model");
-      if (enforcement) {
-        const dialog = enforcement.closest("tp-yt-paper-dialog");
-        if (dialog) {
-          const closeBtn = dialog.querySelector("#dismiss-button button, button[aria-label]");
-          if (closeBtn) closeBtn.click();
-          else dialog.remove();
-          document.querySelectorAll("tp-yt-iron-overlay-backdrop").forEach((b) => b.remove());
-          const v = document.querySelector("video");
-          if (v && v.paused) v.play().catch(() => {});
-        }
+    // Close anti-adblock popup if shown
+    const enforcement = document.querySelector("ytd-enforcement-message-view-model");
+    if (enforcement) {
+      const dialog = enforcement.closest("tp-yt-paper-dialog");
+      if (dialog) {
+        const closeBtn = dialog.querySelector("#dismiss-button button, button[aria-label]");
+        if (closeBtn) forceClick(closeBtn);
+        else dialog.remove();
+        document.querySelectorAll("tp-yt-iron-overlay-backdrop").forEach((b) => b.remove());
+        const v = document.querySelector("video");
+        if (v && v.paused) v.play().catch(() => {});
       }
+    }
 
-      const player = document.querySelector(".html5-video-player");
-      const video = document.querySelector("video.html5-main-video") || document.querySelector("video");
-      if (!player || !video) return;
+    const player = document.querySelector(".html5-video-player");
+    const video = document.querySelector("video.html5-main-video") || document.querySelector("video");
+    if (!player || !video) return;
 
-      const adShowing =
-        player.classList.contains("ad-showing") ||
-        player.classList.contains("ad-interrupting");
+    const adShowing =
+      player.classList.contains("ad-showing") ||
+      player.classList.contains("ad-interrupting") ||
+      Boolean(document.querySelector(".ytp-ad-player-overlay, .ytp-ad-text"));
 
-      if (adShowing) {
-        if (!wasAdPlaying) {
-          savedMuted = video.muted;
-          savedRate = video.playbackRate;
-          wasAdPlaying = true;
-        }
-        video.muted = true;
-        if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.1) {
-          video.currentTime = video.duration;
-        } else {
-          video.playbackRate = 16;
-        }
-      } else if (wasAdPlaying) {
-        wasAdPlaying = false;
-        if (savedMuted !== null) video.muted = savedMuted;
-        if (savedRate !== null && savedRate > 0 && savedRate <= 4) video.playbackRate = savedRate;
-        savedMuted = null;
-        savedRate = null;
+    if (adShowing) {
+      if (!wasAdPlaying) {
+        savedMuted = video.muted;
+        savedRate = video.playbackRate;
+        wasAdPlaying = true;
       }
-    } catch (_) {}
+      video.muted = true;
+      video.playbackRate = 16;
+      if (Number.isFinite(video.duration) && video.duration > 0 && video.currentTime < video.duration - 0.05) {
+        video.currentTime = video.duration;
+      }
+    } else if (wasAdPlaying) {
+      wasAdPlaying = false;
+      if (savedMuted !== null) video.muted = savedMuted;
+      if (savedRate !== null && savedRate > 0 && savedRate <= 4) video.playbackRate = savedRate;
+      savedMuted = null;
+      savedRate = null;
+    }
   }
 
   // =========================================================================
-  // 3. Shared Video ID & Toast Helpers
+  // 3. Shared Helpers
   // =========================================================================
   function getVideoId() {
     try {
@@ -503,17 +624,14 @@
   function showToast(text, color) {
     let toast = document.getElementById("ytd-sb-toast");
     if (!toast) {
-      toast = document.createElement("div");
-      toast.id = "ytd-sb-toast";
+      toast = el("div", { id: "ytd-sb-toast" });
       (document.body || document.documentElement).appendChild(toast);
     }
     toast.style.borderLeftColor = color || "#00d400";
     toast.textContent = text;
     toast.classList.add("visible");
     if (sbToastTimer) clearTimeout(sbToastTimer);
-    sbToastTimer = setTimeout(() => {
-      toast.classList.remove("visible");
-    }, 2600);
+    sbToastTimer = setTimeout(() => toast.classList.remove("visible"), 2600);
   }
 
   // =========================================================================
@@ -594,7 +712,7 @@
   }
 
   function renderProgressMarkers() {
-    document.querySelectorAll(".ytd-sb-segment-bar").forEach((el) => el.remove());
+    document.querySelectorAll(".ytd-sb-segment-bar").forEach((node) => node.remove());
     if (!settings.sponsorblock || !sbSegments.length) return;
     const video = document.querySelector("video.html5-main-video") || document.querySelector("video");
     const bar = document.querySelector(".ytp-progress-list");
@@ -604,12 +722,11 @@
       const startPct = Math.max(0, Math.min(100, (seg.start / video.duration) * 100));
       const endPct = Math.max(startPct, Math.min(100, (seg.end / video.duration) * 100));
       if (endPct - startPct < 0.2) continue;
-      const el = document.createElement("div");
-      el.className = "ytd-sb-segment-bar";
-      el.style.left = `${startPct}%`;
-      el.style.width = `${endPct - startPct}%`;
-      el.style.backgroundColor = SB_COLORS[seg.category] || "#00d400";
-      bar.appendChild(el);
+      const marker = el("div", { class: "ytd-sb-segment-bar" });
+      marker.style.left = `${startPct}%`;
+      marker.style.width = `${endPct - startPct}%`;
+      marker.style.backgroundColor = SB_COLORS[seg.category] || "#00d400";
+      bar.appendChild(marker);
     }
   }
 
@@ -629,8 +746,7 @@
         if (sbLastSkipKey === key) continue;
         sbLastSkipKey = key;
         video.currentTime = seg.end;
-        const label = SB_LABELS[seg.category] || "Sponsor";
-        showToast(`SponsorBlock: ${label} atlandı`, SB_COLORS[seg.category]);
+        showToast(`SponsorBlock: ${SB_LABELS[seg.category] || "Sponsor"} atlandı`, SB_COLORS[seg.category]);
         setTimeout(() => {
           if (sbLastSkipKey === key) sbLastSkipKey = "";
         }, 1500);
@@ -640,7 +756,7 @@
   }
 
   // =========================================================================
-  // 5. Return YouTube Dislike (https://returnyoutubedislikeapi.com)
+  // 5. Return YouTube Dislike
   // =========================================================================
   const rydCache = new Map();
   let rydCurrentVideoId = null;
@@ -679,8 +795,7 @@
     if (!btn) return;
     let span = btn.querySelector("#ytd-ryd-count");
     if (!span) {
-      span = document.createElement("span");
-      span.id = "ytd-ryd-count";
+      span = el("span", { id: "ytd-ryd-count" });
       btn.appendChild(span);
     }
     const formatted = formatCount(count);
@@ -739,18 +854,8 @@
   }
 
   // =========================================================================
-  // 6. YouTube Premium Logo (fixed & toggleable)
+  // 6. YouTube Premium Logo (100% Trusted Types safe)
   // =========================================================================
-  const PREMIUM_LOGO_HTML = `
-    <span class="ytd-premium-custom-logo" aria-label="YouTube Premium">
-      <svg viewBox="0 0 28 20" width="28" height="20" aria-hidden="true" style="display:block;flex-shrink:0;">
-        <path fill="#FF0000" d="M27.4 3.1a3.5 3.5 0 0 0-2.5-2.5C22.7 0 14 0 14 0S5.3 0 3.1.6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9a3.5 3.5 0 0 0 2.5 2.5C5.3 20 14 20 14 20s8.7 0 10.9-.6a3.5 3.5 0 0 0 2.5-2.5C28 14.7 28 10 28 10s0-4.7-.6-6.9z"/>
-        <path fill="#FFFFFF" d="M11.2 14.3L18.4 10l-7.2-4.3v8.6z"/>
-      </svg>
-      <span class="ytp-logo-text">Premium</span>
-    </span>
-  `;
-
   function syncPremiumLogo() {
     const html = document.documentElement;
     if (!html) return;
@@ -760,31 +865,31 @@
       const anchors = document.querySelectorAll("ytd-topbar-logo-renderer a#logo, ytd-masthead a#logo");
       anchors.forEach((a) => {
         if (a.querySelector(".ytd-premium-custom-logo")) return;
-        const wrap = document.createElement("span");
-        wrap.innerHTML = PREMIUM_LOGO_HTML.trim();
-        const logoNode = wrap.firstElementChild;
-        if (!logoNode) return;
+        const logoNode = el(
+          "span",
+          { class: "ytd-premium-custom-logo", "aria-label": "YouTube Premium" },
+          [createPlayIconSvg(28, 20), el("span", { class: "ytp-logo-text", text: "Premium" })]
+        );
         const ytdLogo = a.querySelector("ytd-logo");
-        if (ytdLogo) {
-          ytdLogo.appendChild(logoNode);
-        } else {
-          a.appendChild(logoNode);
-        }
+        if (ytdLogo) ytdLogo.appendChild(logoNode);
+        else a.appendChild(logoNode);
         a.setAttribute("title", "YouTube Premium");
       });
     } else {
       html.classList.remove("yt-desktop-premium-logo");
-      document.querySelectorAll(".ytd-premium-custom-logo").forEach((el) => el.remove());
+      document.querySelectorAll(".ytd-premium-custom-logo").forEach((node) => node.remove());
     }
   }
 
   // =========================================================================
-  // 7. Right-Click Context Menu & Settings Modal Window
+  // 7. Right-Click Context Menu & Settings Modal (100% Trusted Types safe)
   // =========================================================================
+  const settingInputs = {};
+
   function applyAllSettings() {
-    syncAdBlockStyle();
-    syncPremiumLogo();
-    renderProgressMarkers();
+    safeRun(syncAdBlockStyle);
+    safeRun(syncPremiumLogo);
+    safeRun(renderProgressMarkers);
     if (settings.sponsorblock && sbCurrentVideoId && !sbCache.has(sbCurrentVideoId)) {
       loadSponsorSegments(sbCurrentVideoId);
     }
@@ -794,95 +899,63 @@
     } else {
       applyDislikeCount(null);
     }
-    handleAds();
+    safeRun(handleAds);
+  }
+
+  function createToggleRow(key, label, desc) {
+    const input = el("input", { type: "checkbox", "data-setting": key });
+    input.checked = Boolean(settings[key]);
+    input.addEventListener("change", () => {
+      settings[key] = input.checked;
+      saveSettings(settings);
+      applyAllSettings();
+    });
+    settingInputs[key] = input;
+
+    return el("div", { class: "ytds-row" }, [
+      el("div", null, [
+        el("div", { class: "ytds-label", text: label }),
+        el("div", { class: "ytds-desc", text: desc }),
+      ]),
+      el("label", { class: "ytds-switch" }, [input, el("span", { class: "ytds-slider" })]),
+    ]);
   }
 
   function ensureSettingsModal() {
     let backdrop = document.getElementById("yt-desktop-settings-backdrop");
     if (backdrop) return backdrop;
 
-    backdrop = document.createElement("div");
-    backdrop.id = "yt-desktop-settings-backdrop";
-    backdrop.innerHTML = `
-      <div id="yt-desktop-settings-modal" role="dialog" aria-modal="true" aria-label="Youtube Ayarları">
-        <div class="ytds-header">
-          <div class="ytds-title">
-            <svg viewBox="0 0 28 20" width="24" height="17" aria-hidden="true">
-              <path fill="#FF0000" d="M27.4 3.1a3.5 3.5 0 0 0-2.5-2.5C22.7 0 14 0 14 0S5.3 0 3.1.6A3.5 3.5 0 0 0 .6 3.1C0 5.3 0 10 0 10s0 4.7.6 6.9a3.5 3.5 0 0 0 2.5 2.5C5.3 20 14 20 14 20s8.7 0 10.9-.6a3.5 3.5 0 0 0 2.5-2.5C28 14.7 28 10 28 10s0-4.7-.6-6.9z"/>
-              <path fill="#FFFFFF" d="M11.2 14.3L18.4 10l-7.2-4.3v8.6z"/>
-            </svg>
-            <span>Youtube Ayarları</span>
-          </div>
-          <button class="ytds-close" id="ytds-close-btn" title="Kapat">&times;</button>
-        </div>
-        <div class="ytds-body">
-          <div class="ytds-row">
-            <div>
-              <div class="ytds-label">AdBlock (Reklam Engelleme)</div>
-              <div class="ytds-desc">Banner, akış ve video içi reklamları gizler/atlar</div>
-            </div>
-            <label class="ytds-switch">
-              <input type="checkbox" data-setting="adblock">
-              <span class="ytds-slider"></span>
-            </label>
-          </div>
-          <div class="ytds-row">
-            <div>
-              <div class="ytds-label">SponsorBlock</div>
-              <div class="ytds-desc">Sponsor, intro, outro ve tanıtım bölümlerini atlar</div>
-            </div>
-            <label class="ytds-switch">
-              <input type="checkbox" data-setting="sponsorblock">
-              <span class="ytds-slider"></span>
-            </label>
-          </div>
-          <div class="ytds-row">
-            <div>
-              <div class="ytds-label">Return YouTube Dislike</div>
-              <div class="ytds-desc">Videolardaki beğenmeme sayısını geri getirir</div>
-            </div>
-            <label class="ytds-switch">
-              <input type="checkbox" data-setting="returnDislike">
-              <span class="ytds-slider"></span>
-            </label>
-          </div>
-          <div class="ytds-row">
-            <div>
-              <div class="ytds-label">YouTube Premium Logosu</div>
-              <div class="ytds-desc">Üst sol köşedeki logoyu Premium logosuyla değiştirir</div>
-            </div>
-            <label class="ytds-switch">
-              <input type="checkbox" data-setting="premiumLogo">
-              <span class="ytds-slider"></span>
-            </label>
-          </div>
-        </div>
-        <div class="ytds-footer">
-          <span>Youtube Desktop v1.2.0</span>
-          <button class="ytds-btn" id="ytds-done-btn">Tamam</button>
-        </div>
-      </div>
-    `;
+    const closeBtn = el("button", { class: "ytds-close", title: "Kapat", text: "×" });
+    const doneBtn = el("button", { class: "ytds-btn", text: "Tamam" });
 
+    const modal = el(
+      "div",
+      { id: "yt-desktop-settings-modal", role: "dialog", "aria-modal": "true", "aria-label": "Youtube Ayarları" },
+      [
+        el("div", { class: "ytds-header" }, [
+          el("div", { class: "ytds-title" }, [createPlayIconSvg(24, 17), el("span", { text: "Youtube Ayarları" })]),
+          closeBtn,
+        ]),
+        el("div", { class: "ytds-body" }, [
+          createToggleRow("adblock", "AdBlock (Reklam Engelleme)", "Banner, akış ve video içi reklamları gizler/atlar"),
+          createToggleRow("sponsorblock", "SponsorBlock", "Sponsor, intro, outro ve tanıtım bölümlerini atlar"),
+          createToggleRow("returnDislike", "Return YouTube Dislike", "Videolardaki beğenmeme sayısını geri getirir"),
+          createToggleRow("premiumLogo", "YouTube Premium Logosu", "Üst sol köşedeki logoyu Premium logosuyla değiştirir"),
+        ]),
+        el("div", { class: "ytds-footer" }, [
+          el("span", { text: `Youtube Desktop v${APP_VERSION}` }),
+          doneBtn,
+        ]),
+      ]
+    );
+
+    backdrop = el("div", { id: "yt-desktop-settings-backdrop" }, [modal]);
+    const close = () => backdrop.classList.remove("open");
     backdrop.addEventListener("click", (e) => {
-      if (e.target === backdrop) backdrop.classList.remove("open");
+      if (e.target === backdrop) close();
     });
-    backdrop.querySelector("#ytds-close-btn").addEventListener("click", () => {
-      backdrop.classList.remove("open");
-    });
-    backdrop.querySelector("#ytds-done-btn").addEventListener("click", () => {
-      backdrop.classList.remove("open");
-    });
-
-    backdrop.querySelectorAll("input[data-setting]").forEach((input) => {
-      const key = input.getAttribute("data-setting");
-      input.checked = Boolean(settings[key]);
-      input.addEventListener("change", () => {
-        settings[key] = input.checked;
-        saveSettings(settings);
-        applyAllSettings();
-      });
-    });
+    closeBtn.addEventListener("click", close);
+    doneBtn.addEventListener("click", close);
 
     (document.body || document.documentElement).appendChild(backdrop);
     return backdrop;
@@ -891,10 +964,9 @@
   function openSettingsModal() {
     ensureBaseStyles();
     const backdrop = ensureSettingsModal();
-    backdrop.querySelectorAll("input[data-setting]").forEach((input) => {
-      const key = input.getAttribute("data-setting");
-      input.checked = Boolean(settings[key]);
-    });
+    for (const key of Object.keys(settingInputs)) {
+      settingInputs[key].checked = Boolean(settings[key]);
+    }
     backdrop.classList.add("open");
   }
 
@@ -904,26 +976,22 @@
     let menu = document.getElementById("yt-desktop-ctx-menu");
     if (menu) return menu;
 
-    menu = document.createElement("div");
-    menu.id = "yt-desktop-ctx-menu";
-    menu.innerHTML = `
-      <div class="ctx-item" data-action="settings">⚙️ <span>Ayarlar</span></div>
-      <div class="ctx-sep"></div>
-      <div class="ctx-item" data-action="back">← <span>Geri</span></div>
-      <div class="ctx-item" data-action="forward">→ <span>İleri</span></div>
-      <div class="ctx-item" data-action="reload">↻ <span>Yenile</span></div>
-    `;
+    const makeItem = (icon, label, onClick) => {
+      const item = el("div", { class: "ctx-item" }, [el("span", { text: icon }), el("span", { text: label })]);
+      item.addEventListener("click", () => {
+        menu.classList.remove("open");
+        onClick();
+      });
+      return item;
+    };
 
-    menu.addEventListener("click", (e) => {
-      const item = e.target.closest(".ctx-item");
-      if (!item) return;
-      const action = item.getAttribute("data-action");
-      menu.classList.remove("open");
-      if (action === "settings") openSettingsModal();
-      else if (action === "back") history.back();
-      else if (action === "forward") history.forward();
-      else if (action === "reload") location.reload();
-    });
+    menu = el("div", { id: "yt-desktop-ctx-menu" }, [
+      makeItem("⚙", "Ayarlar", openSettingsModal),
+      el("div", { class: "ctx-sep" }),
+      makeItem("←", "Geri", () => history.back()),
+      makeItem("→", "İleri", () => history.forward()),
+      makeItem("↻", "Yenile", () => location.reload()),
+    ]);
 
     (document.body || document.documentElement).appendChild(menu);
     return menu;
@@ -934,22 +1002,27 @@
     if (menu) menu.classList.remove("open");
   }
 
-  window.addEventListener("contextmenu", (e) => {
-    // Keep normal context menu inside editable inputs/textareas
-    const tag = (e.target && e.target.tagName) || "";
-    if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) {
-      return;
-    }
-    e.preventDefault();
-    ensureBaseStyles();
-    const menu = ensureContextMenu();
-    menu.classList.add("open");
-    const rect = menu.getBoundingClientRect();
-    const x = Math.min(e.clientX, window.innerWidth - rect.width - 8);
-    const y = Math.min(e.clientY, window.innerHeight - rect.height - 8);
-    menu.style.left = `${Math.max(8, x)}px`;
-    menu.style.top = `${Math.max(8, y)}px`;
-  });
+  // Capture phase so YouTube cannot swallow right-click
+  window.addEventListener(
+    "contextmenu",
+    (e) => {
+      const tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable)) {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+      ensureBaseStyles();
+      const menu = ensureContextMenu();
+      menu.classList.add("open");
+      const rect = menu.getBoundingClientRect();
+      const x = Math.min(e.clientX, window.innerWidth - rect.width - 8);
+      const y = Math.min(e.clientY, window.innerHeight - rect.height - 8);
+      menu.style.left = `${Math.max(8, x)}px`;
+      menu.style.top = `${Math.max(8, y)}px`;
+    },
+    true
+  );
 
   window.addEventListener("click", (e) => {
     const menu = document.getElementById("yt-desktop-ctx-menu");
@@ -962,24 +1035,35 @@
       hideContextMenu();
       const backdrop = document.getElementById("yt-desktop-settings-backdrop");
       if (backdrop) backdrop.classList.remove("open");
+    } else if (e.ctrlKey && e.key === ",") {
+      e.preventDefault();
+      openSettingsModal();
     }
   });
   window.addEventListener("scroll", hideContextMenu, true);
 
   // =========================================================================
-  // Boot & Loops
+  // Boot & Fault-Isolated Loops
   // =========================================================================
-  function tick() {
-    ensureBaseStyles();
-    syncAdBlockStyle();
-    syncPremiumLogo();
-    handleAds();
-    checkSponsorSkip();
-    onVideoChanged();
+  function safeRun(fn) {
+    try {
+      fn();
+    } catch (err) {
+      dbg("error:", err);
+    }
   }
 
-  ensureBaseStyles();
-  syncAdBlockStyle();
+  function tick() {
+    safeRun(ensureBaseStyles);
+    safeRun(syncAdBlockStyle);
+    safeRun(syncPremiumLogo);
+    safeRun(handleAds);
+    safeRun(checkSponsorSkip);
+    safeRun(onVideoChanged);
+  }
+
+  safeRun(ensureBaseStyles);
+  safeRun(syncAdBlockStyle);
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", tick, { once: true });
@@ -987,22 +1071,20 @@
     tick();
   }
 
-  window.addEventListener("yt-navigate-finish", () => {
-    setTimeout(tick, 150);
-  });
-  window.addEventListener("popstate", () => {
-    setTimeout(tick, 150);
-  });
+  window.addEventListener("yt-navigate-finish", () => setTimeout(tick, 150));
+  window.addEventListener("popstate", () => setTimeout(tick, 150));
 
   setInterval(() => {
-    handleAds();
-    checkSponsorSkip();
-  }, 350);
+    safeRun(handleAds);
+    safeRun(checkSponsorSkip);
+  }, 150);
 
   setInterval(() => {
-    ensureBaseStyles();
-    syncAdBlockStyle();
-    syncPremiumLogo();
-    onVideoChanged();
-  }, 1200);
+    safeRun(ensureBaseStyles);
+    safeRun(syncAdBlockStyle);
+    safeRun(syncPremiumLogo);
+    safeRun(onVideoChanged);
+  }, 1000);
+
+  dbg(`loaded v${APP_VERSION} (Trusted Types safe)`);
 })();
