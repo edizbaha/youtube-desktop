@@ -38,7 +38,7 @@ fn log_line(msg: &str) {
 }
 
 fn main() {
-    log_line("=== Youtube v1.2.1 started ===");
+    log_line("=== Youtube v1.2.2 started ===");
 
     let event_loop = EventLoop::new();
 
