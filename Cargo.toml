@@ -1,8 +1,15 @@
 [package]
 name = "youtube-desktop"
-version = "0.1.0"
+version = "1.0.1"
 edition = "2024"
+
+[[bin]]
+name = "Youtube"
+path = "src/main.rs"
 
 [dependencies]
 tao = "0.34"
 wry = "0.53"
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"
